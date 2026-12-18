@@ -9,12 +9,11 @@ Configuration:
     - Defaults: mongodb://localhost:27017/, timeout=2000ms
 """
 import os
-from typing import TYPE_CHECKING, Generator
+from typing import Generator, NoReturn
 
 import pytest
 
-if TYPE_CHECKING:
-    from pymongo import MongoClient
+from .factories import OrderFactory, ProductFactory, UserFactory
 
 # Try to load .env.testing if python-dotenv is available
 try:
@@ -27,13 +26,12 @@ except ImportError:
     # python-dotenv not installed, skip .env.testing loading
     pass
 
-# Skip all integration tests if MongoDB is not available
-try:
-    from pymongo import MongoClient
-    MONGODB_AVAILABLE = True
-except ImportError:
-    MONGODB_AVAILABLE = False
-    MongoClient = None  # type: ignore
+
+def _mongodb_unavailable(reason: str) -> NoReturn:
+    """Fail required runs and report the skip reason for local runs."""
+    if os.getenv("MONGODB_TEST_REQUIRED") == "1":
+        pytest.fail(reason, pytrace=False)
+    pytest.skip(reason)
 
 
 def get_mongodb_config() -> dict:
@@ -82,25 +80,39 @@ def mongodb_client() -> Generator:
     - .env.testing file in tests/integration/ (if python-dotenv installed)
     - Defaults: mongodb://localhost:27017/, timeout=2000ms
 
-    Skips tests if MongoDB is not available or connection fails.
+    Missing dependencies or an unreachable server fail required runs.
     """
-    if not MONGODB_AVAILABLE:
-        pytest.skip("pymongo not installed. Install with: pip install pymongo")
+    try:
+        from pymongo import MongoClient
+        from pymongo.errors import ConnectionFailure, PyMongoError
+    except ModuleNotFoundError as exc:
+        if exc.name != "pymongo":
+            raise
+        _mongodb_unavailable("PyMongo is missing. Run 'make install-dev'.")
 
     config = get_mongodb_config()
 
     try:
-        # Connect to MongoDB using configured URI
-        client = MongoClient(
-            config["uri"],
-            serverSelectionTimeoutMS=config["timeout"]
+        client = MongoClient(config["uri"], serverSelectionTimeoutMS=config["timeout"])
+    except (PyMongoError, ValueError) as exc:
+        pytest.fail(
+            f"Invalid MongoDB configuration ({type(exc).__name__}). Check MONGODB_TEST_URI.",
+            pytrace=False,
         )
-        # Test connection
-        client.server_info()
+
+    with client:
+        try:
+            client.server_info()
+        except ConnectionFailure as exc:
+            _mongodb_unavailable(
+                f"MongoDB unavailable ({type(exc).__name__}). Start MongoDB or check MONGODB_TEST_URI."
+            )
+        except PyMongoError as exc:
+            pytest.fail(
+                f"MongoDB setup failed ({type(exc).__name__}). Check credentials and permissions.",
+                pytrace=False,
+            )
         yield client
-        client.close()
-    except Exception as e:
-        pytest.skip(f"MongoDB not available at {config['uri']}: {e}")
 
 
 @pytest.fixture(scope="function")
@@ -136,8 +148,6 @@ def test_db(mongodb_client) -> Generator:
 @pytest.fixture
 def users_collection(test_db):
     """Create a users collection with test data."""
-    from tests.integration.factories import UserFactory
-
     collection = test_db.users
     # Insert test users: mix of active and inactive
     users = UserFactory.create_batch(5, active=True)
@@ -150,8 +160,6 @@ def users_collection(test_db):
 @pytest.fixture
 def orders_collection(test_db, users_collection):
     """Create an orders collection with test data linked to users."""
-    from tests.integration.factories import OrderFactory
-
     # Get user IDs from users collection
     user_ids = [user["_id"] for user in users_collection.find()]
 
@@ -167,8 +175,6 @@ def orders_collection(test_db, users_collection):
 @pytest.fixture
 def products_collection(test_db):
     """Create a products collection with test data."""
-    from tests.integration.factories import ProductFactory
-
     collection = test_db.products
     # Insert test products
     products = ProductFactory.create_batch(10, category="electronics")

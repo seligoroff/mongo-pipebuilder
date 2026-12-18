@@ -777,7 +777,9 @@ mongo-pipebuilder/
 ### Running Tests
 
 ```bash
-pytest tests/
+make install-dev
+make test-unit         # No MongoDB server needed
+make test-full         # Requires a running MongoDB server
 ```
 
 ### Contributing

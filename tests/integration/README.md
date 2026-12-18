@@ -4,16 +4,18 @@ Integration tests verify that pipelines built with `PipelineBuilder` work correc
 
 ## Quick Start
 
+Install the development dependencies from the project root and start a dedicated MongoDB test server.
+The default address is `mongodb://localhost:27017/`.
+
 ```bash
-# Install dependencies
-pip install pymongo
-
-# Optional: Install python-dotenv for .env.testing support
-pip install python-dotenv
-
-# Run integration tests
-pytest tests/integration -m integration
+make install-dev
+make test-integration
+make test-full
 ```
+
+Both commands set `MONGODB_TEST_REQUIRED=1`. They fail if PyMongo is missing or the server is unreachable.
+For a direct pytest run, use `MONGODB_TEST_REQUIRED=1 python -m pytest -m integration`.
+The factory tests have no integration marker and run with `make test-unit`.
 
 ## Configuration
 
@@ -23,18 +25,19 @@ pytest tests/integration -m integration
 export MONGODB_TEST_URI="mongodb://localhost:27017/"
 export MONGODB_TEST_TIMEOUT=2000
 export MONGODB_TEST_DB_PREFIX="test_pipebuilder"
-pytest tests/integration -m integration
+make test-integration
 ```
 
 ### Option 2: `.env.testing` File (Recommended for Local Development)
 
 ```bash
+python -m pip install python-dotenv
 # Copy example file
 cp tests/integration/.env.testing.example tests/integration/.env.testing
 
 # Edit tests/integration/.env.testing with your settings
 # Then run tests
-pytest tests/integration -m integration
+make test-integration
 ```
 
 ### Option 3: Defaults
@@ -48,6 +51,7 @@ If nothing is configured, tests use:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `MONGODB_TEST_REQUIRED` | `0` | Set to `1` to fail when PyMongo or MongoDB is unavailable |
 | `MONGODB_TEST_URI` | `mongodb://localhost:27017/` | MongoDB connection string |
 | `MONGODB_TEST_TIMEOUT` | `2000` | Connection timeout in milliseconds |
 | `MONGODB_TEST_DB_PREFIX` | `test_pipebuilder` | Prefix for temporary test database names (only if `MONGODB_TEST_DB_NAME` not set) |
@@ -72,39 +76,36 @@ MONGODB_TEST_DB_NAME=my_test_db
 
 ### Local MongoDB
 ```bash
-pytest tests/integration -m integration
+make test-integration
 ```
 
 ### Remote MongoDB
 ```bash
 export MONGODB_TEST_URI="mongodb://user:pass@remote-host:27017/"
-pytest tests/integration -m integration
+make test-integration
 ```
 
 ### MongoDB with Authentication
 ```bash
 export MONGODB_TEST_URI="mongodb://username:password@localhost:27017/?authSource=admin"
-pytest tests/integration -m integration
+make test-integration
 ```
 
 ### Docker MongoDB
 ```bash
 # Start MongoDB in Docker
-docker run -d -p 27017:27017 --name mongodb-test mongo:latest
+docker run -d -p 127.0.0.1:27017:27017 --name mongodb-test mongo:latest
 
 # Run tests
-pytest tests/integration -m integration
+make test-integration
 
 # Stop MongoDB
 docker stop mongodb-test && docker rm mongodb-test
 ```
 
-## Skipping Tests
+## Local runs without MongoDB
 
-Tests are automatically skipped if:
-- `pymongo` is not installed
-- MongoDB is not running or not accessible
-- Connection timeout is exceeded
-
-This ensures tests don't fail in environments without MongoDB.
-
+Use `make test-unit` to avoid connecting to MongoDB.
+By default, `make test` and `python -m pytest` attempt the integration tests and report
+skips if PyMongo is missing or the server cannot be reached.
+Invalid connection strings, authentication errors and failed assertions still fail the run.

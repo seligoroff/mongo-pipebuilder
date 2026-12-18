@@ -1,9 +1,12 @@
-.PHONY: help test test-cov lint format type-check build clean install-dev
+.PHONY: help test test-unit test-integration test-full test-cov lint format type-check build clean install-dev
 
 help:
 	@echo "Available commands:"
 	@echo "  make install-dev  - Install development dependencies"
-	@echo "  make test         - Run tests"
+	@echo "  make test         - Run tests and report skips if MongoDB is unavailable"
+	@echo "  make test-unit    - Run tests that do not require MongoDB"
+	@echo "  make test-integration - Run integration tests (MongoDB required)"
+	@echo "  make test-full    - Run all tests (MongoDB required)"
 	@echo "  make test-cov     - Run tests with coverage report"
 	@echo "  make lint         - Run linter (ruff)"
 	@echo "  make format       - Format code (black)"
@@ -12,13 +15,22 @@ help:
 	@echo "  make clean        - Clean build artifacts"
 
 install-dev:
-	pip install -r requirements-dev.txt
+	python -m pip install -r requirements-dev.txt
 
 test:
-	pytest tests/ -v
+	python -m pytest tests/ -v
+
+test-unit:
+	python -m pytest tests/ -v -m "not integration"
+
+test-integration:
+	MONGODB_TEST_REQUIRED=1 python -m pytest tests/ -v -m integration
+
+test-full:
+	MONGODB_TEST_REQUIRED=1 python -m pytest tests/ -v
 
 test-cov:
-	pytest tests/ -v --cov=src/mongo_pipebuilder --cov-report=term-missing --cov-report=html:tests/htmlcov --cov-report=json:tests/coverage.json --cov-report=xml:tests/coverage.xml
+	python -m pytest tests/ -v
 	@echo ""
 	@echo "Coverage reports generated:"
 	@echo "  - Terminal: displayed above"

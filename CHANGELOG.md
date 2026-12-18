@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Integration tests now read group keys from `_id` and check order totals, tag counts and sort order against the input documents.
+
+### Changed
+
+- Development dependencies now include PyMongo. Runtime dependencies are unchanged.
+- `make test` reports why MongoDB tests were skipped. Use `make test-unit` for offline runs and `make test-integration` or `make test-full` to require MongoDB.
+
 ## [0.7.0] - 2026-07-17
 
 ### Changed

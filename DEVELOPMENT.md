@@ -43,18 +43,16 @@ This document provides guidelines for developing and contributing to `mongo-pipe
 
 ### Running Tests
 
-Once the package is installed in editable mode, you can run tests:
+After installing the package and development dependencies, choose a test command.
 
-```bash
-# Run all tests
-pytest -vv
+| Command | Tests | Missing PyMongo or unreachable MongoDB |
+| --- | --- | --- |
+| `make test-unit` | All tests without the `integration` marker, including factory tests | No connection needed |
+| `make test` or `make test-cov` | All tests | Reports skipped integration tests and the reason |
+| `make test-integration` | Only tests marked `integration` | Fails |
+| `make test-full` | All tests | Fails |
 
-# Run tests with coverage (generates multiple report formats)
-pytest -vv  # Coverage is configured in pyproject.toml
-
-# Or use Makefile command
-make test-cov
-```
+Use `make test-full` before a release. Coverage is enabled by default in `pyproject.toml`.
 
 **Coverage Reports Generated:**
 
@@ -78,11 +76,8 @@ pytest tests/test_builder.py::TestPipelineBuilder::test_match_stage -vv
 # Run without coverage (faster)
 pytest -vv --no-cov
 
-# Run integration tests (requires MongoDB and pymongo)
-pytest tests/integration -m integration
-
-# Run only unit tests (skip integration tests)
-pytest -m "not integration"
+# Require MongoDB when running a subset directly
+MONGODB_TEST_REQUIRED=1 python -m pytest -m integration -k group
 ```
 
 ### Quick Verification
@@ -291,18 +286,18 @@ def test_empty_match_skipped():
 
 ### Integration Tests
 
-The project includes optional integration tests that verify pipelines work with real MongoDB:
+Integration tests execute pipelines against a real MongoDB server.
+PyMongo is included in `requirements-dev.txt` and is only needed for development.
 
 **Setup:**
 ```bash
-# Install pymongo for integration tests (optional)
-pip install pymongo
+make install-dev
 
 # Optional: Install python-dotenv for .env.testing support
 pip install python-dotenv
 
 # Ensure MongoDB is running on localhost:27017
-# Or use Docker: docker run -d -p 27017:27017 mongo:latest
+# Or use Docker: docker run -d -p 127.0.0.1:27017:27017 mongo:latest
 ```
 
 **Configuration:**
@@ -336,17 +331,8 @@ MONGODB_TEST_TIMEOUT=2000
 MONGODB_TEST_DB_PREFIX=test_pipebuilder
 ```
 
-**Running Integration Tests:**
-```bash
-# Run all integration tests
-pytest tests/integration -m integration
-
-# Run only unit tests (skip integration)
-pytest -m "not integration"
-
-# Run all tests (unit + integration if MongoDB available)
-pytest
-```
+Run `make test-integration` to check the connection and execute the MongoDB tests.
+See the [integration test guide](tests/integration/README.md) for database isolation and cleanup.
 
 **Test Data Factories:**
 The `tests/integration/factories.py` module provides factories for generating test data:
@@ -355,13 +341,6 @@ The `tests/integration/factories.py` module provides factories for generating te
 - `ProductFactory` - Create test product documents
 
 These factories can be used independently of MongoDB for generating test data structures.
-
-**Note:** Integration tests are optional and skipped automatically if:
-- `pymongo` is not installed
-- MongoDB is not running or not accessible
-- Tests are run in CI/CD without MongoDB configured
-
-This ensures the library remains lightweight while providing optional verification against real MongoDB.
 
 ## Future Enhancements
 
@@ -395,7 +374,7 @@ This ensures the library remains lightweight while providing optional verificati
 
 1. Update version in `pyproject.toml`
 2. Update `CHANGELOG.md` (if exists)
-3. Run tests: `pytest`
+3. Run `make test-full` with MongoDB available.
 4. Run type checker: `mypy src/`
 5. Build package: `python -m build`
 6. Publish to PyPI: `twine upload dist/*`

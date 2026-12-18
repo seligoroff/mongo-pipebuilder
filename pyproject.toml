@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mongo-pipebuilder"
-version = "0.7.0"
+version = "0.7.1"
 description = "Type-safe, fluent MongoDB aggregation pipeline builder"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -46,6 +46,7 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = [
+    "-ra",
     "--cov=src/mongo_pipebuilder",
     "--cov-report=term-missing",
     "--cov-report=html:tests/htmlcov",

@@ -4,13 +4,11 @@ Integration tests for PipelineBuilder with real MongoDB.
 These tests verify that pipelines built with PipelineBuilder
 actually work correctly when executed against MongoDB.
 
-To run these tests:
-    pytest tests/integration -m integration
-
-Requirements:
-    - MongoDB running on localhost:27017
-    - pymongo installed (pip install pymongo)
+Run with `make test-integration` after installing development dependencies
+and starting MongoDB.
 """
+from collections import Counter, defaultdict
+
 import pytest
 
 from mongo_pipebuilder import PipelineBuilder
@@ -71,11 +69,17 @@ class TestPipelineIntegration:
 
         results = list(orders_collection.aggregate(pipeline))
 
-        # Should group by status
-        assert len(results) > 0
-        assert all("status" in r for r in results)
-        assert all("total" in r for r in results)
-        assert all("count" in r for r in results)
+        amounts = defaultdict(list)
+        for order in orders_collection.find():
+            amounts[order["status"]].append(order["amount"])
+
+        assert results
+        assert len(results) == len(amounts)
+        assert {row["_id"]["status"] for row in results} == set(amounts)
+        for row in results:
+            values = amounts[row["_id"]["status"]]
+            assert row["count"] == len(values)
+            assert row["total"] == pytest.approx(sum(values))
 
     def test_sort_and_limit_execution(self, products_collection):
         """Test that $sort and $limit stages work correctly."""
@@ -139,11 +143,8 @@ class TestPipelineIntegration:
 
         results = list(products_collection.aggregate(pipeline))
 
-        # Should unwind tags and group by them
-        assert len(results) > 0
-        assert all("tag" in r for r in results)
-        assert all("count" in r for r in results)
-
-
-
-
+        expected = Counter(tag for product in products_collection.find() for tag in product["tags"])
+        assert results
+        assert len(results) == len(expected)
+        assert {row["_id"]["tag"]: row["count"] for row in results} == expected
+        assert [row["count"] for row in results] == sorted(expected.values(), reverse=True)

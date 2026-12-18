@@ -7,22 +7,5 @@ ruff>=0.1.0
 build>=0.10.0
 twine>=4.0.0
 
-# Optional: For integration tests (requires MongoDB)
-# pymongo>=4.0.0
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+# Integration tests also require a running MongoDB server.
+pymongo>=4.0.0
