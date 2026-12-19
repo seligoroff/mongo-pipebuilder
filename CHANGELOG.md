@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `match_expr({})` now skips its stage, matching `match({})`; previously it emitted `{"$match": {"$expr": {}}}`. Builders containing only skipped calls are empty and are rejected by `validate()`, `lookup_let()`, and supplied `lookup_hybrid()` subpipelines. Use `add_stage({"$match": {"$expr": {}}})` when the literal stage is required.
+- Documented the empty-input policy, including the unchanged behavior of named empty facet branches, equality lookups with `pipeline=[]`, and `limit(0)`. Zero limits add no stage, preserve earlier limits, and do not request zero results.
 - Development dependencies now include PyMongo. Runtime dependencies are unchanged.
 - `make test` reports why MongoDB tests were skipped. Use `make test-unit` for offline runs and `make test-integration` or `make test-full` to require MongoDB.
 

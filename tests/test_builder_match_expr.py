@@ -20,13 +20,12 @@ class TestMatchExpr:
         assert len(pipeline) == 1
         assert pipeline[0] == {"$match": {"$expr": expr}}
 
-    def test_match_expr_empty_expr_allowed(self):
-        """match_expr({}) adds $match stage with $expr: {}."""
+    def test_match_expr_empty_expr_skipped(self):
+        """match_expr({}) skips the stage, like match({})."""
         builder = PipelineBuilder()
         pipeline = builder.match_expr({}).build()
 
-        assert len(pipeline) == 1
-        assert pipeline[0] == {"$match": {"$expr": {}}}
+        assert pipeline == []
 
     def test_match_expr_none_raises(self):
         """match_expr(None) raises TypeError."""

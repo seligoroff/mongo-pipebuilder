@@ -54,6 +54,32 @@ collection = client.db.my_collection
 results = collection.aggregate(pipeline)
 ```
 
+## Empty Input Policy
+
+Empty values have method-specific behavior. Skipped calls return the same builder and preserve all existing stages.
+
+| Call | Behavior |
+| --- | --- |
+| `match({})`, `match_expr({})` | Add no stage. `None` and non-dictionaries raise `TypeError`, even when falsy (for example, `[]`, `False`, or `0`). |
+| `facet({"x": []})` | Add `{"$facet": {"x": []}}`. The named branch collects every input document in `x`. |
+| `facet({})`, `facet(None)` | Raise `ValueError` and `TypeError`, respectively. |
+| `lookup(..., pipeline=[])` | Add the equality join with `from`, `localField`, `foreignField`, and `as`; omit only the optional `pipeline` key. |
+| `lookup_let(..., pipeline=[])`, `lookup_hybrid(..., let={}, pipeline=[])` | Reject the empty subpipeline with `ValueError`. The same applies to a `PipelineBuilder` whose `build()` returns `[]`, including one containing only skipped calls. |
+| `limit(0)`, `skip(0)` | Add no stage. In particular, `limit(0)` does not request zero results or remove an earlier limit. Positive integers add stages; negative integers raise `ValueError`; booleans and non-integers raise `TypeError`. |
+
+MongoDB requires a [positive aggregation limit](https://www.mongodb.com/docs/manual/reference/operator/aggregation/limit/). The builder treats zero as an omitted limit, so it can return all matching documents if no earlier limit applies.
+
+```python
+builder = PipelineBuilder().match({"active": True}).limit(5)
+assert builder.match_expr({}).limit(0).skip(0) is builder
+assert builder.build() == [{"$match": {"active": True}}, {"$limit": 5}]
+
+assert PipelineBuilder().match_expr({}).build() == []
+assert PipelineBuilder().facet({"x": []}).build() == [{"$facet": {"x": []}}]
+```
+
+Previously, `match_expr({})` emitted `{"$match": {"$expr": {}}}`. It now skips that stage, affecting stage counts and leaving builders with only skipped calls empty. `validate()` rejects an empty pipeline, and `lookup_let()` and `lookup_hybrid()` reject it as a supplied subpipeline. If you need the literal stage, use `add_stage({"$match": {"$expr": {}}})`.
+
 ## API Reference
 
 ### PipelineBuilder
@@ -64,7 +90,7 @@ Main class for building aggregation pipelines.
 
 ##### `match(conditions: Dict[str, Any]) -> Self`
 
-Adds a `$match` stage to filter documents.
+Adds a `$match` stage to filter documents. An empty dictionary adds no stage; `None` and non-dictionaries raise `TypeError`.
 
 ```python
 .match({"status": "active", "age": {"$gte": 18}})
@@ -74,6 +100,8 @@ Adds a `$match` stage to filter documents.
 
 Adds a `$match` stage with an `$expr` condition (expression-based filter; useful for comparing fields or using variables from `let` in subpipelines).
 
+An empty dictionary adds no stage, just like `match({})`. Invalid types raise `TypeError` before checking for emptiness. See [Empty Input Policy](#empty-input-policy).
+
 ```python
 .match_expr({"$eq": ["$id", "$$teamId"]})
 .match_expr({"$and": [{"$gte": ["$field", "$other"]}, {"$lte": ["$score", 100]}]})
@@ -81,7 +109,7 @@ Adds a `$match` stage with an `$expr` condition (expression-based filter; useful
 
 ##### `lookup(from_collection: str, local_field: str, foreign_field: str, as_field: str, pipeline: Optional[List[Dict[str, Any]]] = None) -> Self`
 
-Adds a `$lookup` stage to join with another collection.
+Adds a `$lookup` stage to join with another collection. With `pipeline=None` or `pipeline=[]`, the equality join is preserved and only the optional `pipeline` key is omitted.
 
 ```python
 .lookup(
@@ -96,6 +124,8 @@ Adds a `$lookup` stage to join with another collection.
 ##### `lookup_let(from_collection: str, let: Dict[str, Any], pipeline: Union[List[Dict[str, Any]], PipelineBuilder], as_field: str) -> Self`
 
 Adds a `$lookup` stage with `let` and `pipeline` (join by expression; variables from the current document are available in the subpipeline as `$$var`). Use this when the join condition is an expression (e.g. `$expr`) rather than equality of two fields.
+
+The subpipeline must be non-empty. An empty list or a builder containing only skipped calls raises `ValueError`.
 
 ```python
 # With list of stages
@@ -138,7 +168,7 @@ Rules:
 - `local_field` and `foreign_field` must be provided together.
 - `let` requires `pipeline`.
 - `pipeline` requires `let`.
-- Empty `pipeline` is not allowed.
+- A supplied empty `pipeline` is not allowed, including a builder containing only skipped calls (`ValueError`).
 
 ```python
 .lookup_hybrid(
@@ -206,7 +236,7 @@ Adds a `$sort` stage.
 
 ##### `limit(limit: int) -> Self`
 
-Adds a `$limit` stage.
+Adds a `$limit` stage for a positive integer. `limit(0)` adds no stage and returns the same builder, preserving all existing stages and earlier limits. It does not mean zero results. Negative integers raise `ValueError`; booleans and non-integers raise `TypeError`. See [Empty Input Policy](#empty-input-policy).
 
 ```python
 .limit(10)
@@ -214,7 +244,7 @@ Adds a `$limit` stage.
 
 ##### `skip(skip: int) -> Self`
 
-Adds a `$skip` stage.
+Adds a `$skip` stage for a positive integer. `skip(0)` adds no stage and returns the same builder. Negative integers raise `ValueError`; booleans and non-integers raise `TypeError`.
 
 ```python
 .skip(20)
@@ -250,6 +280,8 @@ Adds a `$replaceWith` stage (alias for `$replaceRoot` in MongoDB 4.2+).
 ##### `facet(facets: Dict[str, List[Dict[str, Any]]]) -> Self`
 
 Adds a `$facet` stage for parallel execution of multiple sub-pipelines.
+
+`facet({"x": []})` is valid and collects every input document in the named branch `x`. An empty facets dictionary raises `ValueError`, while `None` raises `TypeError`.
 
 ```python
 .facet({
@@ -644,7 +676,7 @@ sorted_by_name = add_sorting(base, "name", ascending=True)
 
 # All variants are independent
 assert len(base) == 1  # Base unchanged
-assert len(page1) == 3  # match + sort + skip + limit
+assert len(page1) == 3  # match + sort + limit; skip(0) adds no stage
 ```
 
 #### Example: Caching Base Pipelines

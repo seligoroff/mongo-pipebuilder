@@ -114,7 +114,7 @@ The `PipelineBuilder` class provides a fluent interface for building MongoDB agg
 ### Why Builder Pattern?
 
 - **Fluent interface**: Enables readable, chainable method calls
-- **Immutability**: Each method returns a new builder instance (via `Self`)
+- **Mutable fluent stages**: Stage methods return the same builder for chaining. Use `copy()` for an independent builder and `build()` for a deep copy of the pipeline.
 - **Type safety**: Full type hints for IDE support and static analysis
 - **Extensibility**: Easy to add new stages without breaking existing code
 
@@ -130,7 +130,7 @@ This helps keep the package lightweight, avoid version conflicts, and make integ
 ### Design Principles
 
 1. **Explicit over implicit**: All stages are explicitly added via methods
-2. **Fail-safe defaults**: Methods skip empty/null values rather than erroring
+2. **Explicit empty-input rules**: Skip supported empty values after type validation; preserve meaningful empty branches and reject invalid empty arguments as described below
 3. **Flexibility**: `add_stage()` allows any MongoDB stage for advanced use cases
 4. **Pythonic**: Follows Python conventions and type hints
 
@@ -146,6 +146,31 @@ For public API methods, use a consistent exception policy:
 This policy should be applied to all new methods and used to gradually align
 older methods where behavior is still inconsistent.
 
+### Empty Input Policy
+
+Do not use a blanket truthiness check to skip invalid arguments. For example, `match()` and `match_expr()` require dictionaries and raise `TypeError` for `None`, `[]`, `False`, or `0` before deciding whether to skip `{}`.
+
+| Input | Stage output or validation |
+| --- | --- |
+| `match({})`, `match_expr({})` | No stage; return the same builder without changing existing stages. |
+| `facet({"x": []})` | Preserve `{"$facet": {"x": []}}`; the named empty branch collects all input documents in `x`. |
+| `facet({})`, `facet(None)` | `ValueError` and `TypeError`, respectively. Do not suggest `{}` as a way to skip `facet()`. |
+| `lookup(..., pipeline=[])` | Keep the equality join and omit only the optional `pipeline` key, as with `pipeline=None`. |
+| Supplied empty `pipeline` in `lookup_let()` or `lookup_hybrid()` | `ValueError` for `[]` and for builders that build to `[]`, including builders containing only skipped calls. Use valid argument combinations (`lookup_hybrid()` requires `let` with `pipeline`). |
+| `limit(0)`, `skip(0)` | No stage; preserve the builder and every previous stage, including any earlier `$limit`. |
+
+`limit(0)` means an omitted limit, not zero results. Without an earlier limit it can return all matching documents. MongoDB accepts only a [positive aggregation limit](https://www.mongodb.com/docs/manual/reference/operator/aggregation/limit/). For `limit()` and `skip()`, positive integers add stages, negative integers raise `ValueError`, and booleans and non-integers raise `TypeError`.
+
+```python
+builder = PipelineBuilder().match({"active": True}).limit(5)
+assert builder.match_expr({}).limit(0).skip(0) is builder
+assert builder.build() == [{"$match": {"active": True}}, {"$limit": 5}]
+```
+
+Replacing the previous emitted empty `$expr` stage with a skipped call changes stage counts. A builder containing only skipped calls now builds to `[]`, so `validate()` and required lookup subpipelines reject it. To preserve a literal empty expression stage, use `add_stage({"$match": {"$expr": {}}})`.
+
+Test stage output, chaining, validation before emptiness, and preservation of existing stages after skipped or rejected calls. Verify `facet({"x": []})` against MongoDB as well: an empty named branch is meaningful and must not be rejected or discarded.
+
 ## Extending the Package
 
 ### Adding New Stage Methods
@@ -156,9 +181,27 @@ To add a new MongoDB aggregation stage:
 
 ```python
 def facet(self, facets: Dict[str, List[Dict[str, Any]]]) -> Self:
-    """Adds a $facet stage."""
-    if facets:
-        self._stages.append({"$facet": facets})
+    """Add a $facet stage, preserving named empty branches.
+
+    Args:
+        facets: Output names mapped to lists of pipeline stages.
+
+    Returns:
+        Self for method chaining.
+
+    Example:
+        >>> builder.facet({"x": []})
+    """
+    if not isinstance(facets, dict):
+        raise TypeError("facets must be a dict")
+    if not facets:
+        raise ValueError("facets cannot be empty")
+    for key, stages in facets.items():
+        if not isinstance(stages, list):
+            raise TypeError(f"facet '{key}' must be a list")
+        if not all(isinstance(stage, dict) for stage in stages):
+            raise TypeError(f"all stages in facet '{key}' must be dictionaries")
+    self._stages.append({"$facet": facets})
     return self
 ```
 

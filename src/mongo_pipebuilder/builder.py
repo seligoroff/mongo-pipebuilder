@@ -98,6 +98,9 @@ class PipelineBuilder:
         """
         Add a $match stage with $expr condition (expression-based filter).
 
+        An empty dictionary adds no stage, matching match({}). Types are
+        validated before checking emptiness.
+
         Args:
             expr: The expression for $expr (e.g. {"$eq": ["$id", "$$teamId"]}).
 
@@ -114,7 +117,8 @@ class PipelineBuilder:
             raise TypeError("expr cannot be None, use empty dict {} instead")
         if not isinstance(expr, dict):
             raise TypeError(f"expr must be a dict, got {type(expr)}")
-        self._stages.append({"$match": {"$expr": expr}})
+        if expr:
+            self._stages.append({"$match": {"$expr": expr}})
         return self
 
     def lookup(
@@ -133,7 +137,8 @@ class PipelineBuilder:
             local_field: Field in the current collection
             foreign_field: Field in the target collection
             as_field: Name of the field for join results
-            pipeline: Optional nested pipeline for filtering
+            pipeline: Optional nested pipeline for filtering. None or [] omits
+                only the pipeline key; the equality join is still added.
 
         Returns:
             Self for method chaining
@@ -186,7 +191,8 @@ class PipelineBuilder:
         Args:
             from_collection: Name of the collection to join with.
             let: Variables for the subpipeline (available in pipeline as $$key).
-            pipeline: Subpipeline as list of stages or PipelineBuilder (will call .build()).
+            pipeline: Non-empty subpipeline as list of stages or PipelineBuilder
+                (will call .build()). Builders containing only skipped calls are empty.
             as_field: Name of the field for join results.
 
         Returns:
@@ -195,7 +201,8 @@ class PipelineBuilder:
         Raises:
             TypeError: If from_collection, as_field are not strings; if let is not a dict;
                 if pipeline is None or not a list/PipelineBuilder; if pipeline list has non-dict stages.
-            ValueError: If from_collection or as_field are empty; if pipeline list is empty.
+            ValueError: If from_collection or as_field are empty; if the pipeline
+                list or built PipelineBuilder is empty.
 
         Example:
             >>> builder.lookup_let(
@@ -292,14 +299,16 @@ class PipelineBuilder:
             local_field: Field in the current collection (must be paired with foreign_field).
             foreign_field: Field in the joined collection (must be paired with local_field).
             let: Variables for subpipeline (requires pipeline).
-            pipeline: Subpipeline as list of stages or PipelineBuilder.
+            pipeline: Non-empty subpipeline as list of stages or PipelineBuilder.
+                If supplied, builders containing only skipped calls are rejected.
 
         Returns:
             Self for method chaining.
 
         Raises:
             TypeError: If argument types are invalid.
-            ValueError: If strings are empty or argument combinations are invalid.
+            ValueError: If strings or a supplied pipeline are empty, or argument
+                combinations are invalid.
 
         Example:
             >>> builder.lookup_hybrid(
@@ -538,8 +547,13 @@ class PipelineBuilder:
         """
         Add a $limit stage to limit the number of documents.
 
+        Zero adds no stage and preserves all existing stages, including earlier
+        limits. It does not request zero results: MongoDB aggregation requires
+        a positive $limit value. With no earlier limit, all matching documents
+        may be returned.
+
         Args:
-            limit: Maximum number of documents
+            limit: Maximum number of documents, or 0 to omit this limit
 
         Returns:
             Self for method chaining
@@ -550,6 +564,8 @@ class PipelineBuilder:
 
         Example:
             >>> builder.limit(10)
+            >>> PipelineBuilder().limit(10).limit(0).build()
+            [{'$limit': 10}]
         """
         # bool is a subclass of int; reject it explicitly (limit(True) is a bug)
         if isinstance(limit, bool) or not isinstance(limit, int):
@@ -682,6 +698,9 @@ class PipelineBuilder:
         """
         Add a $facet stage for parallel execution of multiple sub-pipelines.
 
+        At least one named branch is required. An empty branch, such as
+        {"x": []}, is preserved and collects every input document in x.
+
         Args:
             facets: Dictionary where keys are output field names and values are
                    lists of pipeline stages for each sub-pipeline
@@ -690,8 +709,9 @@ class PipelineBuilder:
             Self for method chaining
 
         Raises:
-            TypeError: If facets is not a dictionary
-            ValueError: If facets is empty or contains invalid values
+            TypeError: If facets is not a dictionary, a branch is not a list,
+                or a branch contains non-dictionary stages
+            ValueError: If facets is empty
 
         Example:
             >>> builder.facet({
@@ -700,7 +720,7 @@ class PipelineBuilder:
             ... })
         """
         if facets is None:
-            raise TypeError("facets cannot be None, use empty dict {} instead")
+            raise TypeError("facets cannot be None; provide at least one named branch")
         if not isinstance(facets, dict):
             raise TypeError(f"facets must be a dict, got {type(facets)}")
         if not facets:
