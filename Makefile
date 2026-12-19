@@ -1,8 +1,11 @@
-.PHONY: help test test-unit test-integration test-full test-cov lint format type-check build clean install-dev
+.PHONY: help test test-unit test-integration test-full test-cov lint format type-check build clean install-dev install-integration test-package smoke
 
 help:
 	@echo "Available commands:"
 	@echo "  make install-dev  - Install development dependencies"
+	@echo "  make install-integration - Install development and MongoDB test dependencies"
+	@echo "  make test-package - Build and check the wheel in a clean environment"
+	@echo "  make smoke        - Alias for test-package (release check)"
 	@echo "  make test         - Run tests and report skips if MongoDB is unavailable"
 	@echo "  make test-unit    - Run tests that do not require MongoDB"
 	@echo "  make test-integration - Run integration tests (MongoDB required)"
@@ -16,6 +19,14 @@ help:
 
 install-dev:
 	python -m pip install -r requirements-dev.txt
+
+install-integration:
+	python -m pip install -r requirements-integration.txt
+
+test-package:
+	python scripts/test_package.py
+
+smoke: test-package
 
 test:
 	python -m pytest tests/ -v
@@ -39,7 +50,7 @@ test-cov:
 	@echo "  - XML: tests/coverage.xml"
 
 lint:
-	ruff check src/ tests/
+	ruff check src/ tests/ scripts/
 
 format:
 	black src/ tests/ examples/

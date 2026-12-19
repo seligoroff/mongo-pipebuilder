@@ -88,7 +88,7 @@ def mongodb_client() -> Generator:
     except ModuleNotFoundError as exc:
         if exc.name != "pymongo":
             raise
-        _mongodb_unavailable("PyMongo is missing. Run 'make install-dev'.")
+        _mongodb_unavailable("PyMongo is missing. Run 'make install-integration'.")
 
     config = get_mongodb_config()
 

@@ -41,6 +41,18 @@ This document provides guidelines for developing and contributing to `mongo-pipe
    make install-dev
    ```
 
+   This base development environment does not install PyMongo or BSON. It is
+   sufficient for unit tests, linting, type checking, and package checks.
+   To run MongoDB integration tests, install the additional dependencies:
+
+   ```bash
+   make install-integration
+   ```
+
+   This installs `requirements-integration.txt`, which includes the base
+   `requirements-dev.txt` and adds `pymongo>=4.0.0`. Installing the library itself
+   does not require PyMongo or a MongoDB server.
+
 ### Running Tests
 
 After installing the package and development dependencies, choose a test command.
@@ -52,7 +64,35 @@ After installing the package and development dependencies, choose a test command
 | `make test-integration` | Only tests marked `integration` | Fails |
 | `make test-full` | All tests | Fails |
 
-Use `make test-full` before a release. Coverage is enabled by default in `pyproject.toml`.
+The strict commands require `make install-integration` and a dedicated MongoDB
+test server. If PyMongo is missing, the error directs you to
+`make install-integration`. Coverage is enabled by default in `pyproject.toml`.
+
+### Checking the Installed Package
+
+```bash
+make test-package
+# Equivalent release-check alias:
+make smoke
+```
+
+This check builds an sdist and a wheel in a temporary directory, installs the
+wheel with its declared dependencies in a fresh virtual environment, and runs
+outside the source checkout without inheriting `PYTHONPATH`. It confirms that
+the imported package and version match the installed wheel, PyMongo and BSON are absent, and
+chaining, `build()`, `copy()`, and `validate()` produce the expected results.
+On Python 3.11+, `typing_extensions` must also be absent; on Python 3.9–3.10,
+it is the only permitted external runtime dependency.
+
+Build or installation errors, unexpected dependencies, import errors, and failed
+functional checks return a nonzero exit code. Temporary build and virtual
+environment files are removed after the check, including on failure. The check
+needs the build tools from `make install-dev`; package installation may require
+access to your configured package index. It does not need a MongoDB server.
+The active environment's Python runs the check. If you set `TMPDIR`, point it
+outside the checkout; a temporary directory inside the source tree is rejected.
+Run both `make test-full` and `make smoke` before a release: they verify MongoDB
+execution and the installed package independently.
 
 **Coverage Reports Generated:**
 
@@ -328,16 +368,17 @@ def test_empty_match_skipped():
 ### Integration Tests
 
 Integration tests execute pipelines against a real MongoDB server.
-PyMongo is included in `requirements-dev.txt` and is only needed for development.
+PyMongo is included in `requirements-integration.txt`, separately from the base
+development tools. It is not a runtime dependency of the library.
 
 **Setup:**
 ```bash
-make install-dev
+make install-integration
 
 # Optional: Install python-dotenv for .env.testing support
 pip install python-dotenv
 
-# Ensure MongoDB is running on localhost:27017
+# Ensure a dedicated test MongoDB is running on localhost:27017
 # Or use Docker: docker run -d -p 127.0.0.1:27017:27017 mongo:latest
 ```
 
@@ -415,10 +456,10 @@ These factories can be used independently of MongoDB for generating test data st
 
 1. Set the same version in `pyproject.toml` and `src/mongo_pipebuilder/__init__.py`.
 2. Move the unreleased notes in `CHANGELOG.md` to a dated release section.
-3. Run `make test-full` against a dedicated test MongoDB, then `make lint` and `make type-check`.
+3. Run `make install-integration`, then `make test-full` against a dedicated test MongoDB with temporary databases (`MONGODB_TEST_DB_NAME=''`). Run `make lint` and `make type-check`.
 4. Set `VERSION` to the release number and build into an empty directory with `python -m build --outdir "dist/$VERSION"`.
 5. Check the two artifacts with `python -m twine check --strict "dist/$VERSION"/*`.
-6. Install the wheel in a clean virtual environment outside the checkout. Verify the version, import, chaining, copying and validation without PyMongo or BSON. On Python 3.11+, verify that `typing_extensions` is absent too.
+6. Run `make smoke` (the same check as `make test-package`) before tagging or publishing. It builds temporary artifacts and checks an installed wheel in a clean virtual environment outside the checkout, without PyMongo or BSON. On Python 3.11+, it also rejects `typing_extensions`. This complements the real-MongoDB test run; it does not publish or retain release artifacts.
 7. When ready to publish, upload only the checked release with `python -m twine upload "dist/$VERSION"/*`.
 
 ## Questions to Consider

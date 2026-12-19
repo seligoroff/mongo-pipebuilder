@@ -1,11 +1,9 @@
 # Development dependencies
 pytest>=7.0.0
 pytest-cov>=4.0.0
-mypy>=1.0.0
+# mypy 2.x no longer supports the configured Python 3.9 target.
+mypy>=1.0.0,<2.0
 black>=23.0.0
 ruff>=0.1.0
 build>=0.10.0
 twine>=4.0.0
-
-# Integration tests also require a running MongoDB server.
-pymongo>=4.0.0

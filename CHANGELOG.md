@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Source distributions now include the helper used by the package-check tests. Package checks include those tests in their build inputs and run the helper shipped in the sdist, rejecting archives that omit it.
+
+### Added
+
+- `make test-package` builds temporary sdist and wheel artifacts and checks the installed wheel in a clean virtual environment outside the checkout, without PyMongo or BSON. It checks dependency isolation and pipeline construction, copying, and validation; `make smoke` runs the same check before a release.
+
+### Changed
+
+- Base development dependencies no longer include PyMongo. Use `make install-integration` to install `requirements-integration.txt` (the base development tools plus `pymongo>=4.0.0`) for MongoDB integration tests. Missing-driver errors now point to this command. Library runtime dependencies are unchanged.
+- Development dependencies constrain mypy to `<2.0` to preserve type checking for the configured Python 3.9 target.
+
 ## [0.8.0] - 2026-12-19
 
 ### Changed

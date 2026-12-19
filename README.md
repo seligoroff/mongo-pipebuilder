@@ -811,8 +811,15 @@ mongo-pipebuilder/
 ```bash
 make install-dev
 make test-unit         # No MongoDB server needed
-make test-full         # Requires a running MongoDB server
+make test-package      # Check an installed wheel without PyMongo or BSON
+make install-integration
+make test-full         # Requires a dedicated MongoDB test server
+make smoke             # Alias for test-package; run before a release
 ```
+
+Base development dependencies exclude PyMongo. The integration dependency set
+includes the base tools and adds the driver; installing the library itself
+does not require a MongoDB server or driver.
 
 ### Contributing
 

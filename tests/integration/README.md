@@ -4,18 +4,28 @@ Integration tests verify that pipelines built with `PipelineBuilder` work correc
 
 ## Quick Start
 
-Install the development dependencies from the project root and start a dedicated MongoDB test server.
+Install the integration dependencies from the project root and start a dedicated MongoDB test server.
 The default address is `mongodb://localhost:27017/`.
 
 ```bash
-make install-dev
+make install-integration
 make test-integration
 make test-full
 ```
 
-Both commands set `MONGODB_TEST_REQUIRED=1`. They fail if PyMongo is missing or the server is unreachable.
+`make test-integration` and `make test-full` set `MONGODB_TEST_REQUIRED=1`.
+They fail if PyMongo is missing or the server is unreachable.
+The missing-driver message directs you to `make install-integration`.
 For a direct pytest run, use `MONGODB_TEST_REQUIRED=1 python -m pytest -m integration`.
 The factory tests have no integration marker and run with `make test-unit`.
+
+`make install-dev` installs only the base development tools, without PyMongo or
+BSON. `make install-integration` installs `requirements-integration.txt`, which
+includes `requirements-dev.txt` and adds `pymongo>=4.0.0`. Installing the library
+does not require the driver or a running server.
+
+Use temporary databases for full checks: unset `MONGODB_TEST_DB_NAME` in your
+configuration or set it to an empty string in the command environment.
 
 ## Configuration
 
@@ -109,3 +119,20 @@ Use `make test-unit` to avoid connecting to MongoDB.
 By default, `make test` and `python -m pytest` attempt the integration tests and report
 skips if PyMongo is missing or the server cannot be reached.
 Invalid connection strings, authentication errors and failed assertions still fail the run.
+
+## Independent Package Check
+
+Run `make test-package`, or its alias `make smoke`, after `make install-dev`.
+This builds an sdist and a wheel in temporary storage, installs the wheel with
+its declared dependencies in a clean virtual environment, and checks it outside
+the checkout without inherited `PYTHONPATH`. The check verifies the installed
+import, the absence of PyMongo and BSON, and pipeline construction, copying,
+and validation. Python 3.11+ also requires `typing_extensions` to be absent;
+on Python 3.9–3.10 it is the only permitted external runtime dependency.
+Unexpected dependencies or failed checks cause a nonzero exit code. Temporary
+files are removed on completion or failure. Building and installing may need
+access to the configured package index; no MongoDB server is needed.
+
+Before a release, run both `make test-full` on a dedicated MongoDB test server
+with temporary databases and `make smoke`. The package check complements the
+integration tests and does not execute pipelines on MongoDB.
