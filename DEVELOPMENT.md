@@ -242,10 +242,8 @@ Coverage reports are automatically generated in multiple formats:
 - Standard format for CI/CD tools
 - Compatible with SonarQube, Codecov, etc.
 
-**Current Coverage:**
-```
-TOTAL: 92.41% (59 statements, 2 missing, 20 branches, 4 partial)
-```
+For the current coverage, see the `TOTAL` row after `make test-full` or the
+`totals` object in `tests/coverage.json`.
 
 **Analyzing JSON Coverage Report:**
 
@@ -415,12 +413,13 @@ These factories can be used independently of MongoDB for generating test data st
 
 ## Release Process
 
-1. Update version in `pyproject.toml`
-2. Update `CHANGELOG.md` (if exists)
-3. Run `make test-full` with MongoDB available.
-4. Run type checker: `mypy src/`
-5. Build package: `python -m build`
-6. Publish to PyPI: `twine upload dist/*`
+1. Set the same version in `pyproject.toml` and `src/mongo_pipebuilder/__init__.py`.
+2. Move the unreleased notes in `CHANGELOG.md` to a dated release section.
+3. Run `make test-full` against a dedicated test MongoDB, then `make lint` and `make type-check`.
+4. Set `VERSION` to the release number and build into an empty directory with `python -m build --outdir "dist/$VERSION"`.
+5. Check the two artifacts with `python -m twine check --strict "dist/$VERSION"/*`.
+6. Install the wheel in a clean virtual environment outside the checkout. Verify the version, import, chaining, copying and validation without PyMongo or BSON. On Python 3.11+, verify that `typing_extensions` is absent too.
+7. When ready to publish, upload only the checked release with `python -m twine upload "dist/$VERSION"/*`.
 
 ## Questions to Consider
 

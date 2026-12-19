@@ -1,8 +1,4 @@
-"""
-Tests for PipelineBuilder.unwind path prefix ($) — MongoDB-valid $unwind path.
-
-Reproduces issue: localdocs/issues/unwind-path-prefix-fixed
-"""
+"""Regression tests for the MongoDB field path prefix in PipelineBuilder.unwind()."""
 from mongo_pipebuilder import PipelineBuilder
 
 

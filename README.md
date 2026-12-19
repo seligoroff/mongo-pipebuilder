@@ -4,7 +4,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Test Coverage](https://img.shields.io/badge/coverage-96%25-green.svg)](https://github.com/seligoroff/mongo-pipebuilder)
+[![Test Coverage](https://img.shields.io/badge/coverage-98%25-green.svg)](https://github.com/seligoroff/mongo-pipebuilder)
 
 Type-safe, fluent MongoDB aggregation pipeline builder for Python.
 
@@ -18,7 +18,7 @@ Type-safe, fluent MongoDB aggregation pipeline builder for Python.
 - **Fluent interface**: Chain methods for readable, maintainable code
 - **Minimal dependencies**: No runtime dependencies on Python 3.11+; `typing_extensions` only on Python 3.9–3.10 (for `Self`)
 - **Extensible**: Easy to add custom stages via `add_stage()`
-- **Well tested**: Comprehensive test suite with 96%+ coverage
+- **Well tested**: Unit and MongoDB integration tests with 98%+ coverage
 
 ## Installation
 
