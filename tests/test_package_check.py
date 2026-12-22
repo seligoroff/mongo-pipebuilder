@@ -117,11 +117,15 @@ def test_failed_build_propagates_and_cleans_temporary_directory(monkeypatch, tmp
     roots = []
     source = tmp_path / "project"
     source.mkdir()
-    for name in ("pyproject.toml", "MANIFEST.in", "LICENSE", "README.md"):
+    for name in ("pyproject.toml", "MANIFEST.in", "LICENSE", "README.md", "Makefile"):
         shutil.copy2(ROOT / name, source / name)
     for name in ("src", "scripts"):
         shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__"))
     (source / "tests").mkdir()
+    (source / "tests/integration").mkdir()
+    for name in ("__init__.py", "conftest.py", "factories.py"):
+        shutil.copy2(ROOT / "tests/integration" / name, source / "tests/integration" / name)
+    (source / "tests/integration/.env.testing").write_text("CONTROLLED_NOT_FOR_DISTRIBUTION=1\n")
     shutil.copy2(ROOT / "tests" / "test_package_check.py", source / "tests")
     (source / "unrelated-notes").mkdir()
     (source / "unrelated-notes" / "sentinel.txt").write_text("not a build input", encoding="utf-8")
@@ -132,6 +136,10 @@ def test_failed_build_propagates_and_cleans_temporary_directory(monkeypatch, tmp
         assert not (cwd / "source" / "unrelated-notes").exists()
         assert (cwd / "source" / "scripts" / "test_package.py").is_file()
         assert (cwd / "source" / "scripts" / "run_mongodb_tests.py").is_file()
+        assert (cwd / "source" / "Makefile").is_file()
+        for name in ("__init__.py", "conftest.py", "factories.py"):
+            assert (cwd / "source" / "tests/integration" / name).is_file()
+        assert not (cwd / "source" / "tests/integration/.env.testing").exists()
         assert (cwd / "source" / "tests" / "test_package_check.py").is_file()
         assert "PYTHONPATH" not in env
         assert "PYTHONHOME" not in env

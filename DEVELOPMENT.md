@@ -66,8 +66,10 @@ After installing the package and development dependencies, choose a test command
 | `make test-integration-local` | Only tests marked `integration`, on a new temporary local server | Fails |
 | `make test-full-local` | All tests, on a new temporary local server | Fails |
 
-For the local commands, run `make install-integration` and install MongoDB Server
-separately so that `mongod` is on `PATH`. The runner does not install MongoDB.
+The local commands require a POSIX environment with process-group support, such
+as Linux or WSL; native Windows is unsupported. Run `make install-integration`
+and install MongoDB Server separately so that `mongod` is on `PATH`.
+The runner does not install MongoDB.
 Use these commands when you do not have a dedicated test server:
 
 ```bash
@@ -388,6 +390,12 @@ development tools. It is not a runtime dependency of the library.
 
 **Temporary local server:**
 
+Use Linux, WSL, or another POSIX environment with process-group support.
+The runner rejects unsupported platforms before loading the driver or creating
+processes, sockets, or temporary files. On native Windows, use WSL for the local
+runner or the existing configured-server targets. This requirement applies only
+to the local runner, not to the library or configured-server commands.
+
 ```bash
 make install-integration
 # Install MongoDB Server separately and ensure mongod is on PATH.
@@ -406,13 +414,21 @@ The test subprocess receives an isolated copy of the environment: the local URI,
 empty credentials, an empty `MONGODB_TEST_DB_NAME`, a unique temporary database prefix,
 and explicit strict-mode and timeout settings. It sets `PYTHON_DOTENV_DISABLED=1`
 and explicitly overrides the MongoDB settings even for older dotenv versions.
-Existing connection settings
-cannot select another server or a persistent database. The caller's environment
-and configuration files are unchanged.
+Before invoking the strict target, it removes inherited `MAKEFLAGS`,
+`GNUMAKEFLAGS`, `MFLAGS`, `MAKEOVERRIDES`, `MAKEFILES`, and `MAKELEVEL` from the
+child environment. This prevents outer Make options and command-line variable
+assignments from restoring connection settings over the runner's values in the
+nested Make invocation. These inherited Make controls, including options such as
+parallelism, do not apply to that child invocation. Existing connection settings
+cannot select another server or a persistent database through these channels.
+The caller's environment and configuration files are unchanged.
 
 Missing PyMongo or `mongod`, startup/readiness errors, test failures, and cleanup
-errors produce a nonzero exit with a diagnostic. On success, failure, or Ctrl+C,
-the runner stops and reaps its own server and test processes and removes its
+errors produce a nonzero exit with a diagnostic. If a started server does not
+reach verified readiness, the runner prints up to the last 8192 bytes of its
+own `mongod` log before removing temporary files. Log-read and cleanup errors
+are also reported. On success, failure, or Ctrl+C, the runner stops and reaps
+its own server and test processes and removes its
 temporary files. It never stops a process based on a PID returned by another
 server. Each invocation has separate server processes, ports, and data directories;
 parallel pytest runs must also use separate coverage and cache output paths.

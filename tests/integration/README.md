@@ -5,7 +5,8 @@ Integration tests verify that pipelines built with `PipelineBuilder` work correc
 ## Quick Start
 
 From the project root, install the integration dependencies. Install MongoDB
-Server separately and ensure `mongod` is on `PATH` for a temporary local server:
+Server separately and ensure `mongod` is on `PATH` for a temporary local server.
+The local commands require POSIX process-group support, such as Linux or WSL:
 
 ```bash
 make install-integration
@@ -39,6 +40,12 @@ configuration or set it to an empty string in the command environment.
 
 ## Temporary Local Server
 
+Use a POSIX environment with process-group support, such as Linux or WSL.
+Native Windows is unsupported by the local runner: it fails before loading
+PyMongo or creating processes, sockets, or temporary files. Use WSL or the
+existing configured-server commands on that platform. This restriction does not
+apply to the library or those configured-server commands.
+
 `make test-integration-local` and `make test-full-local` use
 `scripts/run_mongodb_tests.py`. Each invocation starts its own foreground `mongod`
 on `127.0.0.1` with a dynamic port and a unique temporary data directory. Tests
@@ -50,13 +57,22 @@ The runner sets connection URI, timeout, strict mode, empty username/password,
 an empty `MONGODB_TEST_DB_NAME`, and a unique temporary database prefix in a copy
 of the child environment. It sets `PYTHON_DOTENV_DISABLED=1` and explicitly
 overrides all MongoDB settings consumed by the tests, including when an older
-dotenv version ignores the disable flag. Inherited MongoDB settings
-and `.env.testing` cannot redirect the run to another server or a fixed database.
+dotenv version ignores the disable flag. Before calling the strict target, it
+also removes inherited `MAKEFLAGS`, `GNUMAKEFLAGS`, `MFLAGS`, `MAKEOVERRIDES`,
+`MAKEFILES`, and `MAKELEVEL` from the child environment. Outer Make options and
+command-line assignments therefore cannot restore MongoDB overrides in that
+nested Make invocation; inherited Make options such as parallelism are also
+discarded there. Inherited MongoDB settings and `.env.testing` cannot redirect
+the run to another server or a fixed database through these channels.
 The caller's environment and configuration files are unchanged.
 
 Missing PyMongo reports `make install-integration`; missing `mongod` requires a
 separate MongoDB Server installation on `PATH`. Startup errors, readiness errors,
 test failures, and cleanup failures return a nonzero exit with a diagnostic.
+If a started server does not reach verified readiness, the runner prints up to
+the last 8192 bytes of its own `mongod` log before deleting temporary files, so
+the cause remains visible.
+It also reports errors reading that log or cleaning up resources.
 After success, failure, or Ctrl+C, the runner stops and reaps only its own server
 and test processes and removes temporary files. A PID reported by a different
 server is never used as a cleanup target.

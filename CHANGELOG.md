@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The local MongoDB test commands now clear inherited Make controls before invoking their strict test target. Previously, outer Make command-line assignments could override the runner's temporary URI or database settings. To test with configured MongoDB settings, use `make test-integration` or `make test-full` against a dedicated test server instead.
+- The temporary MongoDB runner now rejects platforms without POSIX process-group support before allocating resources, rather than failing later during process management. Use Linux/WSL for `make test-integration-local` and `make test-full-local`, or use the existing configured-server targets. Startup/readiness failures now include a bounded excerpt of the owned `mongod` log before temporary files are removed.
 - Source distributions now include the helper used by the package-check tests. Package checks include those tests in their build inputs and run the helper shipped in the sdist, rejecting archives that omit it.
 
 ### Added
 
-- `make test-integration-local` and `make test-full-local` start an isolated temporary `mongod`, verify its PID before running the existing strict test targets, and clean up their own processes and data after success, failure, or Ctrl+C. Install test dependencies with `make install-integration` and provide `mongod` on `PATH`. The existing configured-server commands, library API, and runtime dependencies are unchanged.
+- `make test-integration-local` and `make test-full-local` start an isolated temporary `mongod`, verify its PID before running the existing strict test targets, and clean up their own processes and data after success, failure, or Ctrl+C. Use a POSIX environment with process-group support (such as Linux or WSL), install test dependencies with `make install-integration`, and provide `mongod` on `PATH`. The existing configured-server commands, library API, and runtime dependencies are unchanged.
 - `make test-package` builds temporary sdist and wheel artifacts and checks the installed wheel in a clean virtual environment outside the checkout, without PyMongo or BSON. It checks dependency isolation and pipeline construction, copying, and validation; `make smoke` runs the same check before a release.
 
 ### Changed

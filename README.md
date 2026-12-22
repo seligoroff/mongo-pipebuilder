@@ -813,7 +813,7 @@ make install-dev
 make test-unit         # No MongoDB server needed
 make test-package      # Check an installed wheel without PyMongo or BSON
 make install-integration
-make test-full-local   # Requires mongod on PATH; starts a temporary server
+make test-full-local   # POSIX (Linux/WSL); requires mongod on PATH
 # With an already configured dedicated test server instead:
 MONGODB_TEST_DB_NAME='' make test-full
 make smoke             # Alias for test-package; run before a release
@@ -822,10 +822,15 @@ make smoke             # Alias for test-package; run before a release
 Base development dependencies exclude PyMongo. The integration dependency set
 includes the base tools and adds the driver; installing the library itself
 does not require a MongoDB server or driver.
-The local test targets require a separately installed MongoDB Server (`mongod`
-on `PATH`). `make test-integration-local` runs only the integration tests;
+The local test targets require POSIX process-group support (for example, Linux
+or WSL) and a separately installed MongoDB Server (`mongod` on `PATH`). Native
+Windows users can use WSL or the existing configured-server commands; the
+library's platform support is unchanged.
+`make test-integration-local` runs only the integration tests;
 `make test-full-local` runs the complete suite. They isolate connection settings
-and temporary data, then stop their own processes on completion or Ctrl+C.
+and temporary data, clear inherited Make controls for their nested test command,
+then stop their own processes on completion or Ctrl+C. Startup/readiness failures
+include a bounded excerpt of their server log before temporary files are removed.
 See [DEVELOPMENT.md](DEVELOPMENT.md#integration-tests) for prerequisites and errors.
 
 ### Contributing

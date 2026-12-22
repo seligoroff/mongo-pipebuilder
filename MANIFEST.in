@@ -1,5 +1,9 @@
 include LICENSE
 include README.md
 include pyproject.toml
+include Makefile
 include scripts/test_package.py
 include scripts/run_mongodb_tests.py
+include tests/integration/__init__.py
+include tests/integration/conftest.py
+include tests/integration/factories.py

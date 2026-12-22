@@ -20,10 +20,52 @@ from typing import Any, Dict, Optional, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 READY_TIMEOUT = 30.0
 STOP_TIMEOUT = 5.0
+LOG_TAIL_BYTES = 8192
 
 
 class RunnerError(RuntimeError):
     """A local run cannot safely continue."""
+
+
+def _posix_available() -> bool:
+    return (os.name == "posix" and callable(getattr(os, "killpg", None))
+            and all(hasattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGKILL")))
+
+
+def _require_posix() -> None:
+    if not _posix_available():
+        raise RunnerError(
+            "Local MongoDB tests require POSIX process groups (Linux/WSL). "
+            "Use Linux/WSL or the configured-server 'make test-integration' "
+            "and 'make test-full' targets."
+        )
+
+
+def _show_startup_log(path: Path) -> None:
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - LOG_TAIL_BYTES))
+            tail = stream.read(LOG_TAIL_BYTES).decode("utf-8", errors="replace")
+        sys.stderr.write(f"mongod startup log (last {LOG_TAIL_BYTES} bytes):\n{tail}\n")
+    except OSError as error:
+        sys.stderr.write(f"Cannot read owned mongod startup log: {error}\n")
+
+
+def _finish_log(log: Any, path: Path, show: bool) -> Sequence[str]:
+    errors = []
+    if log is not None:
+        try:
+            log.close()
+        except OSError as error:
+            errors.append(str(error))
+    try:
+        if show:
+            _show_startup_log(path)
+    except OSError as error:
+        errors.append(f"report owned mongod startup log: {error}")
+    return errors
 
 
 def _load_driver() -> Any:
@@ -36,6 +78,10 @@ def _load_driver() -> Any:
 
 def _environment(uri: str) -> Dict[str, str]:
     env = os.environ.copy()
+    # A nested make otherwise restores command-line assignments over this env,
+    # or loads an inherited MAKEFILES file that can override exported values.
+    for name in ("MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL"):
+        env.pop(name, None)
     env.update({
         "MONGODB_TEST_URI": uri,
         "MONGODB_TEST_USERNAME": "",
@@ -146,6 +192,7 @@ def _wait_tests(tests: Any, server: Any, cancel: _Cancellation) -> int:
 
 
 def _run(mode: str, cancel: _Cancellation) -> int:
+    _require_posix()
     driver = _load_driver()
     executable = shutil.which("mongod")
     if executable is None:
@@ -156,6 +203,7 @@ def _run(mode: str, cancel: _Cancellation) -> int:
     tests: Optional[Any] = None
     result = 1
     log = None
+    ready = False
     try:
         port = _port()
         uri = f"mongodb://127.0.0.1:{port}/?directConnection=true"
@@ -171,6 +219,7 @@ def _run(mode: str, cancel: _Cancellation) -> int:
         sys.stdout.write(f"Temporary mongod: pid={server.pid} port={port} data={data}\n")
         sys.stdout.flush()
         _wait_ready(server, uri, driver, cancel)
+        ready = True
         cancel.check()
         tests = subprocess.Popen(
             ["make", f"test-{'integration' if mode == 'integration' else 'full'}"],
@@ -190,11 +239,7 @@ def _run(mode: str, cancel: _Cancellation) -> int:
                     _stop_process(process)
                 except (OSError, RunnerError) as error:
                     cleanup_errors.append(str(error))
-        if log is not None:
-            try:
-                log.close()
-            except OSError as error:
-                cleanup_errors.append(str(error))
+        cleanup_errors.extend(_finish_log(log, directory / "mongod.log", server is not None and not ready))
         try:
             shutil.rmtree(directory)
         except OSError as error:
@@ -221,6 +266,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("integration", "full"))
     arguments = parser.parse_args(argv)
+    try:
+        _require_posix()
+    except RunnerError as error:
+        sys.stderr.write(f"MongoDB test runner failed: {error}\n")
+        return 1
     cancel = _Cancellation()
     previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
