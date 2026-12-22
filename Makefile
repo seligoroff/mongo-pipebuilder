@@ -1,4 +1,4 @@
-.PHONY: help test test-unit test-integration test-full test-cov lint format type-check build clean install-dev install-integration test-package smoke
+.PHONY: help test test-unit test-integration test-full test-integration-local test-full-local test-cov lint format type-check build clean install-dev install-integration test-package smoke
 
 help:
 	@echo "Available commands:"
@@ -10,6 +10,8 @@ help:
 	@echo "  make test-unit    - Run tests that do not require MongoDB"
 	@echo "  make test-integration - Run integration tests (MongoDB required)"
 	@echo "  make test-full    - Run all tests (MongoDB required)"
+	@echo "  make test-integration-local - Run integration tests on a temporary local mongod"
+	@echo "  make test-full-local - Run all tests on a temporary local mongod"
 	@echo "  make test-cov     - Run tests with coverage report"
 	@echo "  make lint         - Run linter (ruff)"
 	@echo "  make format       - Format code (black)"
@@ -39,6 +41,12 @@ test-integration:
 
 test-full:
 	MONGODB_TEST_REQUIRED=1 python -m pytest tests/ -v
+
+test-integration-local:
+	python scripts/run_mongodb_tests.py integration
+
+test-full-local:
+	python scripts/run_mongodb_tests.py full
 
 test-cov:
 	python -m pytest tests/ -v

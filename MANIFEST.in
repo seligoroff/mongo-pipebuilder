@@ -2,3 +2,4 @@ include LICENSE
 include README.md
 include pyproject.toml
 include scripts/test_package.py
+include scripts/run_mongodb_tests.py

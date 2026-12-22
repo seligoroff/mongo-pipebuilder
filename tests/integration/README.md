@@ -4,13 +4,23 @@ Integration tests verify that pipelines built with `PipelineBuilder` work correc
 
 ## Quick Start
 
-Install the integration dependencies from the project root and start a dedicated MongoDB test server.
-The default address is `mongodb://localhost:27017/`.
+From the project root, install the integration dependencies. Install MongoDB
+Server separately and ensure `mongod` is on `PATH` for a temporary local server:
 
 ```bash
 make install-integration
-make test-integration
-make test-full
+make test-integration-local
+make test-full-local
+```
+
+These commands start a new server for each invocation and call the existing
+strict targets. They do not install MongoDB or reuse an existing server.
+
+If you already have a dedicated test server, use the existing commands instead:
+
+```bash
+MONGODB_TEST_DB_NAME='' make test-integration
+MONGODB_TEST_DB_NAME='' make test-full
 ```
 
 `make test-integration` and `make test-full` set `MONGODB_TEST_REQUIRED=1`.
@@ -27,7 +37,41 @@ does not require the driver or a running server.
 Use temporary databases for full checks: unset `MONGODB_TEST_DB_NAME` in your
 configuration or set it to an empty string in the command environment.
 
+## Temporary Local Server
+
+`make test-integration-local` and `make test-full-local` use
+`scripts/run_mongodb_tests.py`. Each invocation starts its own foreground `mongod`
+on `127.0.0.1` with a dynamic port and a unique temporary data directory. Tests
+start only after bounded readiness checks confirm that the server's reported PID
+matches the process the runner started. A port collision, wrong PID, early exit,
+or readiness timeout prevents running tests against another server.
+
+The runner sets connection URI, timeout, strict mode, empty username/password,
+an empty `MONGODB_TEST_DB_NAME`, and a unique temporary database prefix in a copy
+of the child environment. It sets `PYTHON_DOTENV_DISABLED=1` and explicitly
+overrides all MongoDB settings consumed by the tests, including when an older
+dotenv version ignores the disable flag. Inherited MongoDB settings
+and `.env.testing` cannot redirect the run to another server or a fixed database.
+The caller's environment and configuration files are unchanged.
+
+Missing PyMongo reports `make install-integration`; missing `mongod` requires a
+separate MongoDB Server installation on `PATH`. Startup errors, readiness errors,
+test failures, and cleanup failures return a nonzero exit with a diagnostic.
+After success, failure, or Ctrl+C, the runner stops and reaps only its own server
+and test processes and removes temporary files. A PID reported by a different
+server is never used as a cleanup target.
+
+Parallel invocations use separate server processes, ports, and data directories.
+If running pytest in parallel, also configure separate coverage and pytest cache
+outputs to avoid competing writes to the default report paths.
+
 ## Configuration
+
+This section applies to the existing configured-server commands,
+`make test-integration`, `make test-full`, and direct pytest runs. The default
+server address is `mongodb://localhost:27017/`. Use a dedicated test server;
+these commands do not start or stop it. Local runner commands override these
+settings as described above.
 
 ### Option 1: Environment Variables (Recommended for CI/CD)
 
@@ -84,7 +128,7 @@ MONGODB_TEST_DB_NAME=my_test_db
 
 ## Examples
 
-### Local MongoDB
+### Configured Local MongoDB
 ```bash
 make test-integration
 ```
@@ -133,6 +177,16 @@ Unexpected dependencies or failed checks cause a nonzero exit code. Temporary
 files are removed on completion or failure. Building and installing may need
 access to the configured package index; no MongoDB server is needed.
 
-Before a release, run both `make test-full` on a dedicated MongoDB test server
-with temporary databases and `make smoke`. The package check complements the
+Before a release, run:
+
+```bash
+make install-integration
+# Ensure mongod is installed and on PATH.
+make test-full-local
+make smoke
+```
+
+Alternatively, replace `make test-full-local` with
+`MONGODB_TEST_DB_NAME='' make test-full` on a configured dedicated test server.
+The package check complements the
 integration tests and does not execute pipelines on MongoDB.

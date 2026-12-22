@@ -128,6 +128,9 @@ def _test_package(source: Optional[Path] = None) -> None:
         )
         (staging / "scripts").mkdir()
         shutil.copy2(source / "scripts" / "test_package.py", staging / "scripts" / "test_package.py")
+        shutil.copy2(
+            source / "scripts" / "run_mongodb_tests.py", staging / "scripts" / "run_mongodb_tests.py",
+        )
         (staging / "tests").mkdir()
         for test in (source / "tests").glob("test_*.py"):
             shutil.copy2(test, staging / "tests" / test.name)

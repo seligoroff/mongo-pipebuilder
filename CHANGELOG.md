@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `make test-integration-local` and `make test-full-local` start an isolated temporary `mongod`, verify its PID before running the existing strict test targets, and clean up their own processes and data after success, failure, or Ctrl+C. Install test dependencies with `make install-integration` and provide `mongod` on `PATH`. The existing configured-server commands, library API, and runtime dependencies are unchanged.
 - `make test-package` builds temporary sdist and wheel artifacts and checks the installed wheel in a clean virtual environment outside the checkout, without PyMongo or BSON. It checks dependency isolation and pipeline construction, copying, and validation; `make smoke` runs the same check before a release.
 
 ### Changed

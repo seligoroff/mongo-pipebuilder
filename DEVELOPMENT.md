@@ -63,10 +63,25 @@ After installing the package and development dependencies, choose a test command
 | `make test` or `make test-cov` | All tests | Reports skipped integration tests and the reason |
 | `make test-integration` | Only tests marked `integration` | Fails |
 | `make test-full` | All tests | Fails |
+| `make test-integration-local` | Only tests marked `integration`, on a new temporary local server | Fails |
+| `make test-full-local` | All tests, on a new temporary local server | Fails |
 
-The strict commands require `make install-integration` and a dedicated MongoDB
-test server. If PyMongo is missing, the error directs you to
-`make install-integration`. Coverage is enabled by default in `pyproject.toml`.
+For the local commands, run `make install-integration` and install MongoDB Server
+separately so that `mongod` is on `PATH`. The runner does not install MongoDB.
+Use these commands when you do not have a dedicated test server:
+
+```bash
+make test-integration-local
+make test-full-local
+```
+
+Each command starts its own temporary server and invokes the corresponding strict
+target, `make test-integration` or `make test-full`. Those existing targets still
+use your configured server; check that it is dedicated to testing and pass
+`MONGODB_TEST_DB_NAME=''` to select temporary databases. See
+[Integration Tests](#integration-tests) for isolation, errors, and cleanup.
+If PyMongo is missing, the error directs you to `make install-integration`.
+Coverage is enabled by default in `pyproject.toml`.
 
 ### Checking the Installed Package
 
@@ -91,7 +106,7 @@ needs the build tools from `make install-dev`; package installation may require
 access to your configured package index. It does not need a MongoDB server.
 The active environment's Python runs the check. If you set `TMPDIR`, point it
 outside the checkout; a temporary directory inside the source tree is rejected.
-Run both `make test-full` and `make smoke` before a release: they verify MongoDB
+Run both `make test-full-local` and `make smoke` before a release: they verify MongoDB
 execution and the installed package independently.
 
 **Coverage Reports Generated:**
@@ -371,6 +386,42 @@ Integration tests execute pipelines against a real MongoDB server.
 PyMongo is included in `requirements-integration.txt`, separately from the base
 development tools. It is not a runtime dependency of the library.
 
+**Temporary local server:**
+
+```bash
+make install-integration
+# Install MongoDB Server separately and ensure mongod is on PATH.
+make test-integration-local
+# Or run the complete suite:
+make test-full-local
+```
+
+Both local commands use `scripts/run_mongodb_tests.py`. It starts a foreground
+`mongod` on `127.0.0.1`, with a dynamically selected port and a unique temporary
+data directory. Before running tests, it waits for readiness with a time limit
+and checks that MongoDB's reported PID matches the process it started. A startup
+failure, early server exit, timeout, or PID mismatch prevents test execution.
+
+The test subprocess receives an isolated copy of the environment: the local URI,
+empty credentials, an empty `MONGODB_TEST_DB_NAME`, a unique temporary database prefix,
+and explicit strict-mode and timeout settings. It sets `PYTHON_DOTENV_DISABLED=1`
+and explicitly overrides the MongoDB settings even for older dotenv versions.
+Existing connection settings
+cannot select another server or a persistent database. The caller's environment
+and configuration files are unchanged.
+
+Missing PyMongo or `mongod`, startup/readiness errors, test failures, and cleanup
+errors produce a nonzero exit with a diagnostic. On success, failure, or Ctrl+C,
+the runner stops and reaps its own server and test processes and removes its
+temporary files. It never stops a process based on a PID returned by another
+server. Each invocation has separate server processes, ports, and data directories;
+parallel pytest runs must also use separate coverage and cache output paths.
+
+**Configured dedicated server:**
+
+Use the existing targets when you already manage a dedicated test server. They do
+not start or stop MongoDB and continue to use the configuration described below.
+
 **Setup:**
 ```bash
 make install-integration
@@ -413,7 +464,8 @@ MONGODB_TEST_TIMEOUT=2000
 MONGODB_TEST_DB_PREFIX=test_pipebuilder
 ```
 
-Run `make test-integration` to check the connection and execute the MongoDB tests.
+Run `MONGODB_TEST_DB_NAME='' make test-integration` to check the connection and
+execute the MongoDB tests with temporary databases.
 See the [integration test guide](tests/integration/README.md) for database isolation and cleanup.
 
 **Test Data Factories:**
@@ -456,7 +508,7 @@ These factories can be used independently of MongoDB for generating test data st
 
 1. Set the same version in `pyproject.toml` and `src/mongo_pipebuilder/__init__.py`.
 2. Move the unreleased notes in `CHANGELOG.md` to a dated release section.
-3. Run `make install-integration`, then `make test-full` against a dedicated test MongoDB with temporary databases (`MONGODB_TEST_DB_NAME=''`). Run `make lint` and `make type-check`.
+3. Run `make install-integration`, ensure `mongod` is on `PATH`, then run `make test-full-local`. Alternatively, use `MONGODB_TEST_DB_NAME='' make test-full` against a configured dedicated test server. Run `make lint` and `make type-check`.
 4. Set `VERSION` to the release number and build into an empty directory with `python -m build --outdir "dist/$VERSION"`.
 5. Check the two artifacts with `python -m twine check --strict "dist/$VERSION"/*`.
 6. Run `make smoke` (the same check as `make test-package`) before tagging or publishing. It builds temporary artifacts and checks an installed wheel in a clean virtual environment outside the checkout, without PyMongo or BSON. On Python 3.11+, it also rejects `typing_extensions`. This complements the real-MongoDB test run; it does not publish or retain release artifacts.

@@ -131,6 +131,7 @@ def test_failed_build_propagates_and_cleans_temporary_directory(monkeypatch, tmp
         assert (cwd / "source" / "pyproject.toml").is_file()
         assert not (cwd / "source" / "unrelated-notes").exists()
         assert (cwd / "source" / "scripts" / "test_package.py").is_file()
+        assert (cwd / "source" / "scripts" / "run_mongodb_tests.py").is_file()
         assert (cwd / "source" / "tests" / "test_package_check.py").is_file()
         assert "PYTHONPATH" not in env
         assert "PYTHONHOME" not in env
