@@ -435,7 +435,7 @@ def test_cli_real_failed_child_reports_marker_after_cleanup(tmp_path):
                     reason="Requires POSIX process groups and make")
 @pytest.mark.parametrize("mode", ["integration", "full"])
 @pytest.mark.parametrize("channel", ["command-line", "outer-env", "direct-env"])
-def test_nested_make_cannot_restore_foreign_mongodb_settings(tmp_path, mode, channel):
+def test_nested_make_cannot_restore_foreign_mongodb_settings(tmp_path, monkeypatch, mode, channel):
     # A disposable public harness executes the real runner, outer/nested make,
     # and pytest config reader. The server is a sleeping owned child, never a DB.
     root = tmp_path / "project"
@@ -484,7 +484,9 @@ def test_nested_make_cannot_restore_foreign_mongodb_settings(tmp_path, mode, cha
     executable.chmod(0o755)
     overlay = tmp_path / "override.mk"
     overlay.write_text("\n".join(f"override export {k} := {v}" for k, v in controlled.items()))
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k nested_make")
     env = os.environ.copy()
+    env.pop("PYTEST_ADDOPTS", None)
     for name in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "GNUMAKEFLAGS", "MAKEFILES", "MAKELEVEL"):
         env.pop(name, None)
     env.update(controlled)

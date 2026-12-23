@@ -120,7 +120,8 @@ def _test_package(source: Optional[Path] = None) -> None:
             raise RuntimeError("Temporary directory must be outside the source checkout; change TMPDIR")
         staging = root / "source"
         staging.mkdir()
-        for name in ("pyproject.toml", "MANIFEST.in", "LICENSE", "README.md", "Makefile"):
+        for name in ("pyproject.toml", "MANIFEST.in", "LICENSE", "README.md", "Makefile",
+                     "requirements-dev.txt", "requirements-integration.txt"):
             shutil.copy2(source / name, staging / name)
         shutil.copytree(
             source / "src", staging / "src",
@@ -136,8 +137,8 @@ def _test_package(source: Optional[Path] = None) -> None:
             shutil.copy2(test, staging / "tests" / test.name)
         integration = staging / "tests" / "integration"
         integration.mkdir()
-        for name in ("__init__.py", "conftest.py", "factories.py"):
-            shutil.copy2(source / "tests" / "integration" / name, integration / name)
+        for module in (source / "tests" / "integration").glob("*.py"):
+            shutil.copy2(module, integration / module.name)
         artifacts = root / "dist"
         _run([sys.executable, "-m", "build", str(staging), "--outdir", str(artifacts)], root, env)
         wheels = list(artifacts.glob("*.whl"))
